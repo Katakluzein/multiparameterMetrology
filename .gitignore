@@ -1,0 +1,34 @@
+# Numerical scan data, figures, logs, and output files
+scan_data_*/
+figures/
+figures_*/
+*_outputs/
+output/
+tmp/
+run_logs_*/
+holevo_shared_nu_repair_*/
+liouvillian_gap_ssh_outputs/
+topological_strategy_outputs/
+ssh_cm_fi_outputs/
+ssh_dark_state_uniform_drive_outputs/
+
+# Data and figure formats
+*.mx
+*.wdx
+*.csv
+*.dat
+*.h5
+*.hdf5
+*.png
+*.jpg
+*.jpeg
+*.pdf
+*.eps
+*.svg
+
+# Notebook and Wolfram caches
+*.nb~
+*.nb.bak
+*.wl.bak
+.DS_Store
+Thumbs.db
