@@ -153,7 +153,7 @@ qnchoi=If[qn==1,W,KroneckerProduct@@ConstantArray[W,qn]];
 dWnList=Table[If[qn==1,dw,Sum[KroneckerProduct@@ReplacePart[ConstantArray[W,qn],k->dw],{k,1,qn}]],{dw,dWList}];
 <|"tParams"->tParams,"dTot"->dTot,"dDim"->dDim,"lenS"->lenS,"allsys"->allsys,"qnchoi"->qnchoi,"dWnList"->dWnList|>];
 
-SMU$Schur[qn_,dTot_,strategyType_,wp_,verbose_]:=Module[{U,labels,lambdaInfos,SchurByLevel},If[strategyType==="FO",SMU$Log[verbose,"[Step 2] Bypassing Schur Transform for FO (breaks symmetry)..."];
+SMUOpt$LegacySchur[qn_,dTot_,strategyType_,wp_,verbose_]:=Module[{U,labels,lambdaInfos,SchurByLevel},If[strategyType==="FO",SMU$Log[verbose,"[Step 2] Bypassing Schur Transform for FO (breaks symmetry)..."];
 U=SparseArray@IdentityMatrix[dTot^qn];
 lambdaInfos=<|"Full"-><|"d"->1,"m"->dTot^qn,"Indices"->Range[dTot^qn]|>|>;
 Return[<|"U"->U,"lambdaInfos"->lambdaInfos,"SchurByLevel"->Missing[]|>];];
@@ -167,7 +167,7 @@ lambdaInfos=SchurByLevel[qn]["infos"];
 lambdaInfos=AnalyzeLambdaStructure[labels];
 <|"U"->U,"lambdaInfos"->lambdaInfos,"SchurByLevel"->Missing[]|>]];
 
-SMU$BuildQCrossBlock[strategyType_,qn_,dDim_,allsys_,U_,lambdaInfos_,verbose_]:=Module[{Qj,channelOp,lambdaKeys,tasks,mappedResults,QCrossBlock},If[!MatchQ[strategyType,"Para"|"ICO"],Return[Missing[]]];
+SMUOpt$LegacyQCross[strategyType_,qn_,dDim_,allsys_,U_,lambdaInfos_,verbose_]:=Module[{Qj,channelOp,lambdaKeys,tasks,mappedResults,QCrossBlock},If[!MatchQ[strategyType,"Para"|"ICO"],Return[Missing[]]];
 SMU$Log[verbose,"[Step 3 & 4] Preparing Projectors & Probing Cross-blocks..."];
 Qj=Switch[strategyType,"Para",paraQJ[qn],"ICO",icQ[qn]//ArrayExpand];
 channelOp=mPj[Qj,allsys,dDim];
@@ -328,7 +328,7 @@ newVars=Join[{muVar},termHList[[All,1]],termYList[[All,1]],If[Length[termSList]>
 (*----------------------------------------------------------*)
 ClearAll[SMU$BuildSupConstraint,SMU$BuildQCQCConstraints];
 
-SMU$BuildSupConstraint[lambdaInfos_,U_,lenS_,dDim_,qn_,allsys_,sVars_,verbose_]:=Module[{Sfull,LambdaE,channelOp,lambdaKeys,mBlock,dBlock,VLocal,sLamVar,numMat,newVars},SMU$Log[verbose,"[Step 5b] Building Full-Space Constraint for Sup..."];
+SMUOpt$LegacySup[lambdaInfos_,U_,lenS_,dDim_,qn_,allsys_,sVars_,verbose_]:=Module[{Sfull,LambdaE,channelOp,lambdaKeys,mBlock,dBlock,VLocal,sLamVar,numMat,newVars},SMU$Log[verbose,"[Step 5b] Building Full-Space Constraint for Sup..."];
 lambdaKeys=Keys[lambdaInfos];Sfull=SparseArray[{},{lenS,lenS}];
 Do[With[{info=lambdaInfos[lam]},mBlock=info["m"];dBlock=info["d"];
 VLocal=U[[All,info["Indices"]]];sLamVar=sVars[lam];
@@ -458,7 +458,7 @@ dimBlock=Length[origMat];
 AppendTo[constraints,VectorGreaterEqual[{SparseArray[Normal[origMat]-Normal[corrMat]],0},{"SemidefiniteCone",dimBlock}]];
 Module[{zIdx=FirstPosition[lambdaKeys,targetLam][[1]]},AppendTo[constraints,dpsData["ZConstraints"][[zIdx]]];];,AppendTo[constraints,lamResult["Constraint"]];];,{targetLam,lambdaKeys}];
 If[strategyType==="Sup",supResult=SMU$BuildSupConstraint[lambdaInfos,U,lenS,dDim,qn,allsys,sVars,verbose];
-AppendTo[constraints,supResult["Constraint"]];AppendTo[vars,supResult["newVars"]];];
+constraints=Join[constraints,Flatten[{supResult["Constraint"]}]];AppendTo[vars,supResult["newVars"]];];
 If[strategyType==="QCQC",qcqcConstraints=SMU$BuildQCQCConstraints[qn,dDim,SchurByLevel,sVars,verbose];
 constraints=Join[constraints,qcqcConstraints];];
 obj=hObjectiveSum+If[MatchQ[strategyType,"QCQC"],muVar,muVar*(dDim^qn)];

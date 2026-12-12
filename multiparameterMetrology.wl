@@ -2,7 +2,7 @@
 
 (* :Title:        multiparameterMetrology                                       *)
 (* :Context:      multiparameterMetrology`                                       *)
-(* :Author:       (please add)                                                   *)
+(* :Author:       日出东方                                                  *)
 (* :Summary:      A Wolfram Language toolbox for multi-parameter quantum        *)
 (*                precision-measurement bounds with Schur-Weyl                  *)
 (*                symmetry reduction.                                            *)
@@ -71,8 +71,10 @@ Module[{root, sources},
     "Sources/07_DualSymmetricSDP.wl",
     "Sources/08_PrimalSymmetricSDP.wl",
     "Sources/09_AdaptivePolytopeDual.wl",
-    "Sources/10_AdaptivePolytopePrimal.wl"    ,
-    "Sources/11_ICOBounds.wl"
+    "Sources/10_AdaptivePolytopePrimal.wl",
+    "Sources/11_ICOBounds.wl",
+    "Sources/12_StructuredOptimization.wl",
+    "Sources/17_APNumeric.wl"
   };
   Print[Style[
     "[multiparameterMetrology] Loading " <> ToString[Length[sources]] <>

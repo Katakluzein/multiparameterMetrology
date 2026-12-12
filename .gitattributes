@@ -1,0 +1,3 @@
+# Files are stored byte-exactly: several artifacts are identified by SHA256,
+# and the N=3 witnesses must stay identical to the archived proofs.
+* -text
