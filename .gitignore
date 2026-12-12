@@ -1,4 +1,9 @@
-# Numerical scan data, figures, logs, and output files
+# Outputs produced by the scripts (reproducible)
+Data/generated/*
+!Data/generated/README.md
+Data/n3/verification_report.json
+
+# Numerical scan data, figures, logs
 scan_data_*/
 figures/
 figures_*/
@@ -6,11 +11,6 @@ figures_*/
 output/
 tmp/
 run_logs_*/
-holevo_shared_nu_repair_*/
-liouvillian_gap_ssh_outputs/
-topological_strategy_outputs/
-ssh_cm_fi_outputs/
-ssh_dark_state_uniform_drive_outputs/
 
 # Data and figure formats
 *.mx

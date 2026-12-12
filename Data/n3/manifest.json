@@ -1,0 +1,44 @@
+{
+    "operating_point":  "operating_point.json",
+    "verifier":  "Scripts/verify_n3_certificates.wl",
+    "article_point":  {
+                          "N":  3,
+                          "r":  "79/100",
+                          "p1":  "3759/10000",
+                          "q":  "13/100",
+                          "epsilon":  "3/200",
+                          "Omega":  "0",
+                          "G":  "I_2"
+                      },
+    "witnesses":  [
+                      {
+                          "role":  "QCQC_upper",
+                          "file":  "four_witnesses/QCQC_upper_witness.json",
+                          "sha256":  "6b295789ef05d97cff6af9b5347ca42e8a3466bc5f116f7accce814297ddaec6",
+                          "bytes":  15365890,
+                          "article_value_decimal":  "0.6100149422542985"
+                      },
+                      {
+                          "role":  "Sup_lower",
+                          "file":  "four_witnesses/Sup_NH_lower_witness.json",
+                          "sha256":  "0a485da7f34e500eb5a311a22b95e79a5d8afda3cf5daf9fac7dc1ba7853667c",
+                          "bytes":  368713,
+                          "article_value_decimal":  "0.61204240724084"
+                      },
+                      {
+                          "role":  "Sup_upper",
+                          "file":  "four_witnesses/Sup_upper_witness.json",
+                          "sha256":  "c5d052807a207437c369a88822244b93f875696fa0ae5e581c29b37646391331",
+                          "bytes":  14539365,
+                          "article_value_decimal":  "0.6135129661297236"
+                      },
+                      {
+                          "role":  "FO_lower",
+                          "file":  "four_witnesses/FO_NH_lower_witness.json",
+                          "sha256":  "444570c19a6b3ac0534585012b89751119d94387ecfa63736f3c011876b07939",
+                          "bytes":  558779,
+                          "article_value_decimal":  "0.672704876192784"
+                      }
+                  ],
+    "note":  "Byte-identical to the archived proof files; no witness was repaired or regenerated."
+}
