@@ -207,9 +207,10 @@ Strict TCRB *lower* bound. Use `SMU$SymAP$PrepareData[W, dW, qn, U, lambdaInfos]
 multiparameterMetrology/
 ├── PacletInfo.wl                 Paclet metadata
 ├── README.md                     This file
+├── LICENSE                       CC BY 4.0
+├── DIRECTORY.md                  File-by-file listing
+├── MANIFEST.sha256               SHA256 of every file
 ├── multiparameterMetrology.wl    Top-level loader
-├── Kernel/
-│   └── init.m                    Entry point for `Needs[...]`
 ├── Sources/
 │   ├── 01_BasicDefinitions.wl              Partial trace, random CPTP, aliases
 │   ├── 02_ProjectionCharacterizations.wl   Comb projectors, causal classes
@@ -221,21 +222,38 @@ multiparameterMetrology/
 │   ├── 08_PrimalSymmetricSDP.wl            SymmetricMetrologyUnifiedPrimalModule
 │   ├── 09_AdaptivePolytopeDual.wl          SMU$DualAP$UnifiedMain
 │   ├── 10_AdaptivePolytopePrimal.wl        FindBestTCRBUnified, SymAP, FOStep
-│   └── 11_ICOBounds.wl                     ICO/QC-QC bound helpers
-├── Scripts/                      Research scan, analysis, and plotting scripts
-└── Examples/
-    └── ...                       Showcase notebook
+│   ├── 11_ICOBounds.wl                     ICO/QC-QC bound helpers
+│   ├── 12_StructuredOptimization.wl        Structured SMU$* solvers, AP driver
+│   └── 17_APNumeric.wl                     Numeric adaptive-polytope model
+├── Extensions/                   Exact certificate checkers (V10-V17 writers)
+│   ├── Sources/                  Q2*, Q4*, Q5* helpers
+│   ├── Helpers/                  Q10*, Q11* helpers
+│   └── Verification/             Q12VerifyUpper, Q13VerifyLower, Q17Verify*
+├── Scripts/                      Data regeneration and certificate verification
+│   ├── lib/                      Path resolution, channel definitions
+│   ├── run_all_scans.wl          Bound data for Figs. 3, 4, 6
+│   ├── run_bound_gaps.wl         Bound-gap data for Fig. 5
+│   ├── run_strategy_gains.wl     Strategy-gain data for Fig. 7
+│   └── verify_n3_certificates.wl Four N=3 certificates
+├── Data/
+│   ├── scans/                    Archived bound data (four channels)
+│   └── n3/                       Operating point, four witnesses, manifest
+├── Tests/                        Load, scan-subset and certificate tests
+└── Documentation/                Reproducibility, figure-data map, dependencies
 ```
 
 The order matters: each file may use symbols defined in earlier files, so the loader sources them sequentially.
 
 ## Data and figure files
 
-This repository contains **code only**. Numerical scan data, figure files,
-run logs, temporary files, and exported results are intentionally omitted.
-The scripts under `Scripts/` are the analysis and plotting workflows used
-during the project; some of them expect local scan data that is
-not part of this repository. See `Scripts/README.md` for details.
+`Data/scans/` holds the archived bound data the figures were drawn from, in the
+`.wl` association format used by the scripts. `Data/n3/` holds the working point
+of the certified three-query instance and the four exact rational witnesses
+used in the strict-hierarchy equation, together with their SHA256 values.
+
+The scripts under `Scripts/` recompute those numbers from the channel
+definitions; `Tests/` checks a subset against the archived values. Plotting and
+typesetting are not part of this repository.
 
 ---
 
@@ -271,4 +289,6 @@ If you use this code in academic work, please cite the relevant paper(s) and lin
 
 ## License
 
-(please add a license file)
+Released under the Creative Commons Attribution 4.0 International license
+(CC BY 4.0). The full text is in `LICENSE`; the canonical version is at
+<https://creativecommons.org/licenses/by/4.0/>.

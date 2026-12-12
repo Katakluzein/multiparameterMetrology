@@ -1,0 +1,12 @@
+{
+  "fixture": "RationalAD",
+  "N": 3,
+  "r": "79/100",
+  "p1": "3759/10000",
+  "q": "13/100",
+  "epsilon": "3/200",
+  "Omega": "0",
+  "G": "I_2",
+  "estimated_parameters": ["p1", "Omega"],
+  "note": "p1 = 1 - r^2; derivatives with respect to p1 and Omega"
+}
