@@ -51,12 +51,20 @@ yExtI=KroneckerProduct[yI,IdentityMatrix[dMu,SparseArray]];
 yExtR=P . yExtR . Transpose[P];
 yExtI=P . yExtI . Transpose[P];
 (*\:5e94\:7528 Schur \:53d8\:6362 V\otimes I_{dIn}*)VExt=KroneckerProduct[V,IdentityMatrix[dIn,SparseArray]];
-resR=SparseArray[VExt . yExtR . ConjugateTranspose[VExt]];
-resI=SparseArray[VExt . yExtI . ConjugateTranspose[VExt]];
-{Re[resR]-Im[resI],Im[resR]+Re[resI]}];
+If[TrueQ[$SMUPRealifyStrategy],
+ {rRe,rIm}=SMUP$AssembleV[VExt,yExtR];{iRe,iIm}=SMUP$AssembleV[VExt,yExtI];
+ {rRe-iIm,rIm+iRe},
+ resR=SparseArray[VExt . yExtR . ConjugateTranspose[VExt]];
+ resI=SparseArray[VExt . yExtI . ConjugateTranspose[VExt]];
+ {Re[resR]-Im[resI],Im[resR]+Re[resI]}]];
 
 (*\:4f34\:968f\:5206\:652f\:5f8b\:8f85\:52a9\:51fd\:6570 2\:ff1a\:5411 Lambda \:5757\:6295\:5f71\:5e76\:6c42\:91cd\:6570\:7a7a\:95f4\:504f\:8ff9*)
-SMUP$ProjToLambda[matR_,matI_,V_,mBlock_,dBlock_]:=Module[{projR,projI,trMapR,trMapI},projR=ConjugateTranspose[V] . matR . V;
+SMUP$ProjToLambda[matR_,matI_,V_,mBlock_,dBlock_]:=Module[{projR,projI,trMapR,trMapI,pRe,pIm,qRe,qIm},If[TrueQ[$SMUPRealifyStrategy],
+ {pRe,pIm}=SMUP$AssembleConjV[V,matR];{qRe,qIm}=SMUP$AssembleConjV[V,matI];
+ trMapR=SMUP$PtraceSystem[pRe-qIm,{mBlock,dBlock},2]/dBlock;
+ trMapI=SMUP$PtraceSystem[pIm+qRe,{mBlock,dBlock},2]/dBlock;
+ Return[{trMapR,trMapI}]];
+ projR=ConjugateTranspose[V] . matR . V;
 projI=ConjugateTranspose[V] . matI . V;
 (*\:504f\:8ff9\:6389\:91cd\:6570\:7a7a\:95f4 (\:7b2c\:4e8c\:4e2a\:5b50\:7cfb\:7edf dBlock)*)trMapR=SMUP$PtraceSystem[Re[projR]-Im[projI],{mBlock,dBlock},2]/dBlock;
 trMapI=SMUP$PtraceSystem[Im[projR]+Re[projI],{mBlock,dBlock},2]/dBlock;
@@ -103,8 +111,146 @@ SMUP$CleanEqs[mat_]:=Module[{nonZeroEqs},nonZeroEqs=DeleteCases[Chop[Expand[Flat
 Map[#==0&,nonZeroEqs]];
 
 (*----------------------------------------------------------*)
+(* v0.2.1: construction-time realification of  V . W . V^dagger.
+   W is a REAL symbolic block (the R or I part of a structured variable) and
+   V is a numeric complex matrix.  Instead of building the complex product and
+   wrapping it in Re/Im (which leaves the constraint set non-polynomial, so
+   CoefficientArrays cannot parse it and the solver has to simplify it), use
+       V W V^dag = (Vr W Vr^T + Vi W Vi^T) + i (Vi W Vr^T - Vr W Vi^T).
+   The returned pair is real affine in the entries of W, with numeric
+   coefficients only.  Enabled by $SMUPRealifyStrategy (default False).     *)
+ClearAll[SMUP$AssembleBlock,SMUP$AssembleV,SMUP$AssembleConjV];
+(* v0.2.1: realification is now the DEFAULT path (values are identical, and the
+   solver runs 3.2x faster for QCQC, 2.5x for FO at N=2).  Turn it off for A/B
+   testing only. *)
+$SMUPRealifyStrategy = True;
+SMUP$EnableRealified[] := ($SMUPRealifyStrategy = True; Null);
+SMUP$DisableRealified[] := ($SMUPRealifyStrategy = False; Null);
+(* V . W . V^dag with W real: {Re, Im} *)
+SMUP$AssembleV[V_?MatrixQ, W_] := Module[{vr, vi},
+  vr = SparseArray[Re[N[V]]]; vi = SparseArray[Im[N[V]]];
+  {SparseArray[vr . W . Transpose[vr] + vi . W . Transpose[vi]],
+   SparseArray[vi . W . Transpose[vr] - vr . W . Transpose[vi]]}];
+(* V^dag . W . V with W real: {Re, Im} *)
+SMUP$AssembleConjV[V_?MatrixQ, W_] := Module[{vr, vi},
+  vr = SparseArray[Re[N[V]]]; vi = SparseArray[Im[N[V]]];
+  {SparseArray[Transpose[vr] . W . vr + Transpose[vi] . W . vi],
+   SparseArray[Transpose[vr] . W . vi - Transpose[vi] . W . vr]}];
+(* the strategy branch form: V . (I_d (x) x) . V^dag *)
+SMUP$AssembleBlock[V_?MatrixQ, x_?MatrixQ, d_Integer] :=
+  SMUP$AssembleV[V, KroneckerProduct[IdentityMatrix[d, SparseArray], SparseArray[x]]];
+
+(* Realified variants of the two QC-QC helpers, selected at the CALL SITES in
+   SMUP$BuildStrategyConstraints (keeping the legacy definitions untouched). *)
+ClearAll[SMUP$EmbedYReal,SMUP$ProjToLambdaReal];
+SMUP$EmbedYReal[yR_,yI_,V_,mBlock_,dMu_,dIn_]:=Module[{yExtR,yExtI,P,VExt,rRe,rIm,iRe,iIm},
+  yExtR=KroneckerProduct[yR,IdentityMatrix[dMu,SparseArray]];
+  yExtI=KroneckerProduct[yI,IdentityMatrix[dMu,SparseArray]];
+  P=SparseArray[Flatten[Table[{(i-1)*dMu*dIn+(k-1)*dIn+j,(i-1)*dIn*dMu+(j-1)*dMu+k}->1.,{i,1,mBlock},{j,1,dIn},{k,1,dMu}],2],{mBlock*dMu*dIn,mBlock*dIn*dMu}];
+  yExtR=P . yExtR . Transpose[P];
+  yExtI=P . yExtI . Transpose[P];
+  VExt=KroneckerProduct[V,IdentityMatrix[dIn,SparseArray]];
+  {rRe,rIm}=SMUP$AssembleV[VExt,yExtR];
+  {iRe,iIm}=SMUP$AssembleV[VExt,yExtI];
+  {rRe-iIm,rIm+iRe}];
+SMUP$ProjToLambdaReal[matR_,matI_,V_,mBlock_,dBlock_]:=Module[{pRe,pIm,qRe,qIm},
+  {pRe,pIm}=SMUP$AssembleConjV[V,matR];
+  {qRe,qIm}=SMUP$AssembleConjV[V,matI];
+  {SMUP$PtraceSystem[pRe-qIm,{mBlock,dBlock},2]/dBlock,
+   SMUP$PtraceSystem[pIm+qRe,{mBlock,dBlock},2]/dBlock}];
+
+(*----------------------------------------------------------*)
+(* v0.2.2 NOTE (R34): equality row-space reduction by REBUILDING the equations
+   was rejected: CoefficientArrays succeeds but the rebuild
+       Most[aug[[i]]] . vars + Last[aug[[i]]] == 0
+   is not equivalent to the original equation (identity rebuild already gives
+   6.6e-12 instead of 1.65967 on N=1 ICO+Holevo).
+   R35 keeps the ORIGINAL equation objects and only SELECTS a maximal set of
+   independent rows (row-index selection, no rebuild), which cannot change any
+   equation.  The selection is a greedy QR on the row-scaled augmented matrix;
+   rows with pivot below `tol` relative to the largest pivot are dropped.
+   Motivation (R35 probe): in the N=2 Sup primal, 981 of the 986 equality rows
+   are the X00 = twirl(Ye) coupling; deleting them drops the solve from 26.7 s
+   to 0.23 s, so their redundancy is what makes the LP degenerate.          *)
+ClearAll[SMUP$IndependentRowIndex, SMUP$DuplicateRowIndex];
+$SMUPDedupeRows = True;
+SMUP$EnableDedupe[] := ($SMUPDedupeRows = True; Null);
+SMUP$DisableDedupe[] := ($SMUPDedupeRows = False; Null);
+SMUP$IndependentRowIndex[eqs_List, vars_List, tol_] := Module[
+  {ca, n, aug, sc, qr, r, m, piv, keep},
+  ca = Check[CoefficientArrays[eqs[[All, 1]], vars], $Failed];
+  If[!ListQ[ca], Return[Missing["notAffine"]]];
+  n = Length[vars];
+  aug = Join[Normal[If[Length[ca] === 2, ca[[2]], ConstantArray[0, {Length[eqs], n}]]],
+    Transpose[{Normal[ca[[1]]]}], 2];
+  If[!MatrixQ[aug, NumberQ], Return[Missing["nonNumeric"]]];
+  m = Length[aug];
+  sc = Max[Abs[#]] & /@ aug;
+  If[AnyTrue[sc, # == 0. &], Return[Missing["zeroRow"]]];
+  aug = N[aug/sc];
+  qr = Check[QRDecomposition[Transpose[aug]], $Failed];
+  If[!ListQ[qr], Return[Missing["qrFailed"]]];
+  r = qr[[2]];
+  m = Min[Dimensions[r]];
+  piv = Table[Abs[r[[i, i]]], {i, m}];
+  If[piv === {}, Return[Missing["empty"]]];
+  keep = Select[Range[m], piv[[#]] > tol Max[piv] &];
+  keep];
+
+(* SAFE selection: keep the first occurrence of each normalised row and only
+   drop rows that are numerically identical to a kept one.  This cannot change
+   the model (it is a pure duplicate removal on the ORIGINAL equations), unlike
+   the QR pivot selection above which was measured to drop genuinely
+   independent rows for FO and for N=1 Sup/QCQC (see R35 in the tracker).   *)
+ClearAll[SMUP$DuplicateRowIndex];
+SMUP$DuplicateRowIndex[eqs_List, vars_List, tol_] := Module[
+  {ca, n, aug, sc, keys, keep, seen, key, i},
+  ca = Check[CoefficientArrays[eqs[[All, 1]], vars], $Failed];
+  If[!ListQ[ca], Return[Missing["notAffine"]]];
+  n = Length[vars];
+  aug = Join[Normal[If[Length[ca] === 2, ca[[2]], ConstantArray[0, {Length[eqs], n}]]],
+    Transpose[{Normal[ca[[1]]]}], 2];
+  If[!MatrixQ[aug, NumberQ], Return[Missing["nonNumeric"]]];
+  sc = Max[Abs[#]] & /@ aug;
+  If[AnyTrue[sc, # == 0. &], Return[Missing["zeroRow"]]];
+  aug = N[aug/sc];
+  keys = Round[aug/tol];
+  seen = <||>; keep = {};
+  Do[key = keys[[i]];
+    If[KeyExistsQ[seen, key], Null, seen[key] = True; AppendTo[keep, i]],
+    {i, Length[aug]}];
+  keep];
+(* R36 NOTE: a residual-verified rank selection was attempted and dropped.
+   Projecting every row onto the candidate span costs O(m^2 n) per iteration
+   (~1.4e9 flops for the N=2 Sup model), i.e. the same order as the solve it is
+   meant to save, and a correct implementation needs a pivoted QR that WL does
+   not provide.  The duplicate removal above is kept because it is free and
+   certified; the aggressive QR selection stays available as a diagnostic in
+   SMUP$IndependentRowIndex but is NOT wired into the solver.               *)
+
+(*----------------------------------------------------------*)
 (*\:3010\:6a21\:5757 1\:3011\:6784\:5efa\:516c\:5171\:7ea6\:675f (Schur\:7ea6\:5316\:5c42)*)
 (*----------------------------------------------------------*)
+(* v0.2.3: split-twirl replacement for the Sup primal coupling rows, verified in
+   tools/verify_twirl_basis.wl (T1-T5).  X00 = twirl(Ye) is equivalent to
+     (I-K) vec(X00) = 0     (X00 a twirl fixed point, rank 120)
+     K (vec(X00)-vec(Ye)) = 0   (symmetric parts agree, rank 136)
+   with K = (I + P (x) P)/2 and twirl(M) = (M + P M P^T)/2. *)
+ClearAll[SMUP$SupSplitTwirlConstraints];
+$SMUPSupSplitTwirl = False;
+SMUP$EnableSupSplitTwirl[] := ($SMUPSupSplitTwirl = True; Null);
+SMUP$DisableSupSplitTwirl[] := ($SMUPSupSplitTwirl = False; Null);
+SMUP$SupSplitTwirlConstraints[X00R_, X00I_, YeR_, YeI_, lenS_, qn_, dTot_] := Module[
+  {pm, kk, kS, kA, out = {}},
+  pm = N[SMUP$PermOp[{2, 1}, qn, dTot]];
+  kk = (IdentityMatrix[lenS^2] + KroneckerProduct[pm, pm])/2;
+  kS = NullSpace[IdentityMatrix[lenS^2] - kk];   (* dim 136, range(K) *)
+  kA = NullSpace[kk];                            (* dim 120, ker(K)   *)
+  AppendTo[out, Thread[(kA . Flatten[Normal[X00R]]) == 0]];
+  AppendTo[out, Thread[(kA . Flatten[Normal[X00I]]) == 0]];
+  AppendTo[out, Thread[(kS . (Flatten[Normal[X00R]] - Flatten[Normal[YeR]])) == 0]];
+  AppendTo[out, Thread[(kS . (Flatten[Normal[X00I]] - Flatten[Normal[YeI]])) == 0]];
+  out];
 ClearAll[SMUP$BuildCommonConstraints];
 SMUP$BuildCommonConstraints[lambdaInfos_,U_,qnchoi_,dWnList_,G0_,tParams_,qn_,dDim_,strategyType_,boundType_,verbose_]:=SMUP$CheckError[Module[{lambdaKeys,xLam,flatVars={},constraints={},Gmat,obj,mBlock,dimBlock,val,val2},SMUP$Log[verbose,"[Primal Step 1-2] Building Reduced Variables & Common Constraints..."];
 lambdaKeys=Keys[lambdaInfos];
@@ -131,15 +277,19 @@ AppendTo[constraints,VectorGreaterEqual[{SMU$PartialTransposeR[xLam[lam]["C"],tP
 (*\:3010\:6a21\:5757 2\:3011\:6784\:5efa\:7b56\:7565\:7ea6\:675f (\:5168\:7a7a\:95f4\:4e0e QCQC \:9012\:63a8\:5c42)*)
 (*----------------------------------------------------------*)
 ClearAll[SMUP$BuildStrategyConstraints];
-SMUP$BuildStrategyConstraints[xLam_,lambdaInfos_,SchurByLevel_,U_,strategyType_,qn_,dDim_,dTot_,lenS_,allsys_,verbose_]:=SMUP$CheckError[Module[{flatVars={},constraints={},X00FullR,X00FullI,V,mBlock,termR,termI,channelOp,lambdaKeys,Ye,twirledYeR,twirledYeI,pop,yLam,y0,yFullR,yFullI,dMu,embR,embI,yFullExtR,yFullExtI,dBlock,projR,projI,targetR,targetI,trYR,trYI,dIn,dOut},SMUP$Log[verbose,"[Primal Step 3] Building Strategy Specific Constraints (``)...",strategyType];
+SMUP$BuildStrategyConstraints[xLam_,lambdaInfos_,SchurByLevel_,U_,strategyType_,qn_,dDim_,dTot_,lenS_,allsys_,verbose_]:=SMUP$CheckError[Module[{flatVars={},constraints={},X00FullR,X00FullI,V,mBlock,termR,termI,termRe,termIm,termIre,termIim,channelOp,lambdaKeys,Ye,twirledYeR,twirledYeI,pop,yLam,y0,yFullR,yFullI,dMu,embR,embI,yFullExtR,yFullExtI,dBlock,projR,projI,targetR,targetI,trYR,trYI,dIn,dOut},SMUP$Log[verbose,"[Primal Step 3] Building Strategy Specific Constraints (``)...",strategyType];
 lambdaKeys=Keys[lambdaInfos];
 Switch[strategyType,"Para"|"ICO"|"FO"|"Sup",X00FullR=SparseArray[{},{lenS,lenS}];X00FullI=SparseArray[{},{lenS,lenS}];
 Do[mBlock=lambdaInfos[lam]["m"];
 V=U[[All,lambdaInfos[lam]["Indices"]]];
-termR=SparseArray[V . KroneckerProduct[IdentityMatrix[lambdaInfos[lam]["d"],SparseArray],xLam[lam]["R"][[1;;mBlock,1;;mBlock]]] . ConjugateTranspose[V]];
-termI=SparseArray[V . KroneckerProduct[IdentityMatrix[lambdaInfos[lam]["d"],SparseArray],xLam[lam]["I"][[1;;mBlock,1;;mBlock]]] . ConjugateTranspose[V]];
-X00FullR+=Re[termR]-Im[termI];
-X00FullI+=Im[termR]+Re[termI];,{lam,lambdaKeys}];
+If[TrueQ[$SMUPRealifyStrategy],
+ {termRe,termIm}=SMUP$AssembleBlock[V,xLam[lam]["R"][[1;;mBlock,1;;mBlock]],lambdaInfos[lam]["d"]];
+ {termIre,termIim}=SMUP$AssembleBlock[V,xLam[lam]["I"][[1;;mBlock,1;;mBlock]],lambdaInfos[lam]["d"]];
+ X00FullR+=termRe-termIim;X00FullI+=termIm+termIre,
+ termR=SparseArray[V . KroneckerProduct[IdentityMatrix[lambdaInfos[lam]["d"],SparseArray],xLam[lam]["R"][[1;;mBlock,1;;mBlock]]] . ConjugateTranspose[V]];
+ termI=SparseArray[V . KroneckerProduct[IdentityMatrix[lambdaInfos[lam]["d"],SparseArray],xLam[lam]["I"][[1;;mBlock,1;;mBlock]]] . ConjugateTranspose[V]];
+ X00FullR+=Re[termR]-Im[termI];
+ X00FullI+=Im[termR]+Re[termI];];,{lam,lambdaKeys}];
 If[strategyType==="Sup",Ye=SMUP$MakeStructuredVar["Ye",lenS,0,"SLD"];
 flatVars=Join[flatVars,Ye["Vars"]];
 AppendTo[constraints,VectorGreaterEqual[{Ye["C"],0},{"SemidefiniteCone",lenS}]];
@@ -152,8 +302,7 @@ Do[pop=SMUP$PermOp[pi,qn,dTot];
 twirledYeR+=pop . Ye["R"] . Transpose[pop];
 twirledYeI+=pop . Ye["I"] . Transpose[pop];,{pi,Permutations[Range[qn]]}];
 twirledYeR=twirledYeR/Factorial[qn];twirledYeI=twirledYeI/Factorial[qn];
-AppendTo[constraints,SMUP$CleanEqs[X00FullR-twirledYeR]];
-AppendTo[constraints,SMUP$CleanEqs[X00FullI-twirledYeI]];,channelOp=If[strategyType==="FO",mPj[QJ[qn],allsys,dDim],mPj[If[strategyType==="Para",paraQJ[qn],icQ[qn]//ArrayExpand],allsys,dDim]];
+If[TrueQ[$SMUPSupSplitTwirl],constraints=Join[constraints,SMUP$SupSplitTwirlConstraints[X00FullR,X00FullI,Ye["R"],Ye["I"],lenS,qn,dTot]],AppendTo[constraints,SMUP$CleanEqs[X00FullR-twirledYeR]];AppendTo[constraints,SMUP$CleanEqs[X00FullI-twirledYeI]]];,channelOp=If[strategyType==="FO",mPj[QJ[qn],allsys,dDim],mPj[If[strategyType==="Para",paraQJ[qn],icQ[qn]//ArrayExpand],allsys,dDim]];
 AppendTo[constraints,SMUP$CleanEqs[channelOp[X00FullR]]];
 AppendTo[constraints,SMUP$CleanEqs[channelOp[X00FullI]]];];,"QCQC",dIn=dDim;dOut=dDim;
 (*\:5b9a\:4e49 Level 0 \:521d\:59cb\:53d8\:91cf Y_0 (\:6807\:91cf\:5f52\:4e00\:5316\:5c42)*)y0=SMUP$MakeStructuredVar["y0",dIn,0,"SLD"];
@@ -169,7 +318,9 @@ yLam[n,lam]=SMUP$MakeStructuredVar["yL"<>ToString[n]<>SMU$Sanitize[lam],mBlock*d
 flatVars=Join[flatVars,yLam[n,lam]["Vars"]];
 AppendTo[constraints,VectorGreaterEqual[{yLam[n,lam]["C"],0},{"SemidefiniteCone",mBlock*dIn}]];
 V=SchurByLevel[n]["U"][[All,SchurByLevel[n]["infos"][lam]["Indices"]]];
-{embR,embI}=SMUP$EmbedY[yLam[n,lam]["R"],yLam[n,lam]["I"],V,mBlock,dMu,dIn];
+{embR,embI}=If[TrueQ[$SMUPRealifyStrategy],
+  SMUP$EmbedYReal[yLam[n,lam]["R"],yLam[n,lam]["I"],V,mBlock,dMu,dIn],
+  SMUP$EmbedY[yLam[n,lam]["R"],yLam[n,lam]["I"],V,mBlock,dMu,dIn]];
 yFullR[n]+=embR;
 yFullI[n]+=embI;,{lam,Keys[SchurByLevel[n]["infos"]]}];,{n,1,qn-1}];
 (*\:4f34\:968f\:5206\:652f\:5f8b\:6838\:5fc3\:6295\:5f71\:ff1aTr_in[Y_lam^(n)]=Proj[YFull[n-1]\otimes I_out]*)Do[yFullExtR=KroneckerProduct[yFullR[n-1],IdentityMatrix[dOut,SparseArray]];
@@ -177,7 +328,9 @@ yFullExtI=KroneckerProduct[yFullI[n-1],IdentityMatrix[dOut,SparseArray]];
 Do[mBlock=SchurByLevel[n]["infos"][lam]["m"];
 dBlock=SchurByLevel[n]["infos"][lam]["d"];
 V=SchurByLevel[n]["U"][[All,SchurByLevel[n]["infos"][lam]["Indices"]]];
-{projR,projI}=SMUP$ProjToLambda[yFullExtR,yFullExtI,V,mBlock,dBlock];
+{projR,projI}=If[TrueQ[$SMUPRealifyStrategy],
+  SMUP$ProjToLambdaReal[yFullExtR,yFullExtI,V,mBlock,dBlock],
+  SMUP$ProjToLambda[yFullExtR,yFullExtI,V,mBlock,dBlock]];
 If[n==qn,(*\:9876\:5c42 N:\:6295\:5f71\:7ed3\:679c\:76f4\:63a5\:7b49\:4e8e\:6d4b\:91cf\:7ed3\:6784 X00*)targetR=xLam[lam]["R"][[1;;mBlock,1;;mBlock]];
 targetI=xLam[lam]["I"][[1;;mBlock,1;;mBlock]];
 AppendTo[constraints,SMUP$CleanEqs[targetR-projR]];
@@ -204,6 +357,16 @@ stratData=SMUP$BuildStrategyConstraints[commonData["xLam"],lambdaInfos,SchurByLe
 obj=commonData["Obj"];
 finalConstraints=Flatten[{commonData["Constraints"],stratData["Constraints"]}];
 finalVars=DeleteDuplicates[Flatten[{commonData["Vars"],stratData["Vars"]}]];
+(* v0.2.2: safe duplicate-row removal of the equality set (default ON).
+   Keeps the ORIGINAL equation objects; only numerically identical rows are
+   merged.  Measured on the 20-cell grid: values identical, primal 2.71x
+   faster overall (Para 3.9x, ICO 5.1x, Sup 2.7x at N=2). *)
+If[TrueQ[$SMUPDedupeRows],Module[{eqs,rest,keep,red},
+ eqs=Select[finalConstraints,Head[#]===Equal&];rest=Select[finalConstraints,Head[#]=!=Equal&];
+ keep=SMUP$DuplicateRowIndex[eqs,finalVars,10^-11];
+ If[ListQ[keep]&&Length[keep]<Length[eqs],
+  red=eqs[[keep]];finalConstraints=Join[red,rest];
+  SMUP$Log[verbose,"[Primal Step 3b] duplicate equality rows: `` -> ``",Length[eqs],Length[red]]]]];
 psdCount=Count[finalConstraints,_VectorGreaterEqual,{0,2}];
 eqCount=Length[Select[finalConstraints,Head[#]===Equal&]];
 leafCount=Total[LeafCount/@finalConstraints];

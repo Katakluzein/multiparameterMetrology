@@ -106,7 +106,7 @@ AppendTo[constraints,-eps<=Tr[rhoIn["R"]]-1<=eps];
 (*2. \:5c06 rho_in\otimes I_out \:6295\:5f71\:5230\:6bcf\:4e2a Schur \:5b50\:7a7a\:95f4*)Do[mBlock=lambdaInfos[lam]["m"];
 dBlock=lambdaInfos[lam]["d"];
 VLocal=U[[All,lambdaInfos[lam]["Indices"]]];
-(*\:5229\:7528 SMUP$ProjToLambda \:5c06\:7269\:7406\:7ea6\:675f\:6b63\:786e\:5730\:6620\:5c04\:5230\:7ea6\:5316\:7a7a\:95f4*){rhoInEqR,rhoInEqI}=SMUP$ProjToLambda[KroneckerProduct[rhoIn["R"],IdentityMatrix[dOutTotal]],KroneckerProduct[rhoIn["I"],IdentityMatrix[dOutTotal]],VLocal,mBlock,dBlock];
+(*\:5229\:7528 SMUP$ProjToLambda \:5c06\:7269\:7406\:7ea6\:675f\:6b63\:786e\:5730\:6620\:5c04\:5230\:7ea6\:5316\:7a7a\:95f4*){rhoInEqR,rhoInEqI}=With[{rhoOrderPerm=SMUP$PermOp[Join[Range[1,2 qn,2],Range[2,2 qn,2]],2 qn,dDim]},SMUP$ProjToLambda[rhoOrderPerm . KroneckerProduct[rhoIn["R"],IdentityMatrix[dOutTotal]] . Transpose[rhoOrderPerm],rhoOrderPerm . KroneckerProduct[rhoIn["I"],IdentityMatrix[dOutTotal]] . Transpose[rhoOrderPerm],VLocal,mBlock,dBlock]];
 (*3. \:5efa\:7acb\:7b49\:5f0f\:ff1ax00_lambda \:5fc5\:987b\:7b49\:4e8e\:6295\:5f71\:540e\:7684\:7ed3\:679c*)AppendTo[constraints,SMU$AP$RelaxEqs[x00R[lam]-rhoInEqR,eps]];
 AppendTo[constraints,SMU$AP$RelaxEqs[x00I[lam]-rhoInEqI,eps]];,{lam,lambdaKeys}];];];
 If[strategyType==="QCQC",(*(\:7701\:7565\:91cd\:590d\:4ee3\:7801\:ff0c\:4e0e\:4e4b\:524d\:7248\:672c\:76f8\:540c)*)dIn=dDim;dOut=dDim;y0=SMU$AP$MakeHermitian["y0"<>runID,dIn,""];vars=Join[vars,y0["Vars"]];

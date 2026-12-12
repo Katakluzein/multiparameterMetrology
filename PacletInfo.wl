@@ -13,7 +13,8 @@ unified Choi-matrix SDP framework for SLD/Holevo/NH/DPS/TCRB bounds \
 under Para/FO/ICO/Sup/QCQC causal structures, with Schur-Weyl \
 symmetry reduction and adaptive-polytope iterative refinement.",
     "Creator"       -> "\:65e5\:51fa\:4e1c\:65b9",
-    "License"       -> "(please add)",
+    "License"       -> "CC-BY-4.0",
+      "LicenseURL"    -> "https://creativecommons.org/licenses/by/4.0/",
     "Keywords"      -> {
       "quantum metrology", "Choi matrix", "SDP", "Schur-Weyl",
       "Cramer-Rao bound", "Holevo bound", "DPS", "TCRB",
